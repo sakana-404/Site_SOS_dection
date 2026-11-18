@@ -1,0 +1,1 @@
+# 邊緣端設定（主機 IP、Port、裝置編號 DEVICE_ID）
