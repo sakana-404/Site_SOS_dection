@@ -1,0 +1,40 @@
+SiteSOS/                          # GitHub 專案根目錄
+├── README.md                     # 專案說明與系統啟動步驟
+├── docs/
+│   └── api_spec.md               # 【關鍵】雙方約定的 3 個 API JSON 格式文件
+├── edge/                         # 【組員 + 你的傳輸模組】邊緣裝置端程式碼
+│   ├── requirements.txt          # 邊緣端套件（如 opencv, mediapipe, requests）
+│   ├── config.py                 # 邊緣端設定（主機 IP、Port、裝置編號 DEVICE_ID）
+│   ├── detector.py               # 組員寫的核心手勢辨識邏輯（你不需要動這支）
+│   ├── sender.py                 # 【你負責修改】專門處理 JSON 封裝與 HTTPS 傳送
+│   └── main.py                   # 邊緣端主程式（呼叫 detector 取得結果 -> 交給 sender 傳送）
+└── backend/                      # 【你負責】主機後端與本地網頁（即上一份架構）
+    ├── run.py                      # 程式進入點（啟動 HTTPS 與 WebSocket 伺服器）
+    ├── config.py                   # 系統設定檔（讀取 .env 環境變數）
+    ├── requirements.txt            # Python 套件相依清單
+    ├── .env                        # 機密資訊（DB 帳密、LINE Token、SSL 路徑）
+    ├── certs/                      # HTTPS 憑證資料夾
+    │   ├── cert.pem                # SSL 公鑰憑證
+    │   └── key.pem                 # SSL 私鑰
+    ├── database/                   # 資料庫腳本
+    │   └── schema.sql              # MySQL 建表與初始資料（攝影機座標、區域資訊）
+    └── app/                        # 核心應用程式目錄
+        ├── __init__.py             # Flask App 工廠函式（初始化 DB、SocketIO、註冊路由）
+        ├── models.py               # MySQL 資料表模型與資料庫操作封裝
+        ├── api/                    # 路由層（負責接收請求與回傳回應）
+        │   ├── __init__.py
+        │   ├── edge_api.py         # 接收邊緣裝置傳來的 3 個 HTTPS REST API
+        │   └── web_api.py          # 提供本地網頁初始化所需的歷史日誌與地圖座標 API
+        ├── services/               # 商業邏輯與外部服務整合層
+        │   ├── __init__.py
+        │   ├── event_handler.py    # 核心資料流整合（驗證 JSON -> 存 DB -> 觸發推播）
+        │   ├── socket_service.py   # WebSocket 即時推播管理（更新網頁狀態、地圖與日誌）
+        │   └── line_notifier.py    # LINE Bot 緊急警報發送模組
+        ├── templates/              # HTML 網頁模板
+        │   └── index.html          # 本地監控主畫面（包含即時情況、工地地圖、日誌區塊）
+        └── static/                 # 前端靜態資源
+            ├── css/
+            │   └── style.css       # 網頁樣式表（排版、警報閃爍動畫）
+            ├── js/
+            │   ├── main.js         # 前端 WebSocket 連線監聽與 DOM 即時更新邏輯
+            │   └── map.js          # 工地地圖渲染、攝影機狀態標記與 SOS 位置高亮

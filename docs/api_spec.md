@@ -1,0 +1,92 @@
+# 工地 SOS API 規格
+
+## 通用規則
+
+- 傳輸格式：`application/json`
+- 認證：Header 可使用 `X-Camera-ID` 與 `X-Verification-Key`
+- 或在 JSON 放入 `camera_id` 與 `verification_key`
+- 驗證金鑰必須是 16 個英數字元
+- 時間格式：ISO 8601，例如 `2026-11-23T01:30:00`
+- 座標不存在時，使用攝影機資料表的座標
+
+## 1. 環境異常
+
+```http
+POST /api/edge/environment
+X-Camera-ID: CAM-TEST-001
+X-Verification-Key: TESTKEY000000001
+Content-Type: application/json
+```
+
+```json
+{
+  "latitude": 25.033,
+  "longitude": 121.5654,
+  "reported_at": "2026-11-23T01:30:00",
+  "details": "偵測到煙霧"
+}
+```
+
+成功回應：HTTP 201。
+
+## 4. 連線檢查
+
+```http
+GET /api/health
+```
+
+Edge 傳送端不需傳經緯度；歷史通報與地圖座標一律取自該攝影機編號對應的
+`cameras` 資料列。
+
+## 2. 人員異常
+
+```http
+POST /api/edge/human
+X-Camera-ID: CAM-TEST-001
+X-Verification-Key: TESTKEY000000001
+Content-Type: application/json
+```
+
+```json
+{
+  "details": "偵測到 SOS 手勢"
+}
+```
+
+成功回應：HTTP 201。
+
+## 3. 人員墜落
+
+```http
+POST /api/edge/fall
+X-Camera-ID: CAM-TEST-001
+X-Verification-Key: TESTKEY000000001
+Content-Type: application/json
+```
+
+```json
+{
+  "latitude": 25.033,
+  "longitude": 121.5654,
+  "details": "偵測到人員墜落"
+}
+```
+
+成功回應：HTTP 201。
+
+## 網頁資料 API
+
+- `GET /api/events?limit=100&status=已通報`
+- `GET /api/cameras`
+- `PATCH /api/events/{event_id}`
+
+`PATCH` 範例：
+
+```json
+{
+  "status": "處理中",
+  "details": "已派遣管理人員前往確認"
+}
+```
+
+允許狀態：`已通報`、`處理中`、`處理完畢`。

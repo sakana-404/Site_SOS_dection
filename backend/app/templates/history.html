@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>歷史通報紀錄</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header>
+    <h1>歷史通報紀錄</h1>
+    <a class="header-link" href="{{ url_for('web_api.index') }}">返回即時監控</a>
+  </header>
+  <main class="history-page">
+    <table>
+      <thead>
+        <tr><th>通報時間</th><th>感測器編號</th><th>座標</th><th>事件類型</th><th>狀態</th><th>詳細資訊</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        {% for event in events %}
+        <tr data-event-id="{{ event.event_id }}">
+          <td>{{ event.reported_at }}</td>
+          <td>{{ event.camera_id }}</td>
+          <td>{{ event.latitude }}, {{ event.longitude }}</td>
+          <td>{{ event.event_type }}</td>
+          <td>
+            <select class="status-select">
+              {% for status in ['已通報', '處理中', '處理完畢'] %}
+              <option value="{{ status }}" {% if event.event_status == status %}selected{% endif %}>{{ status }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td><input class="details-input" value="{{ event.details or '' }}"></td>
+          <td><button class="save-event">儲存</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </main>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

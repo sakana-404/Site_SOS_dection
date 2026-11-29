@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工地 SOS 即時監控</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header>
+    <h1>工地 SOS 即時監控</h1>
+    <div class="header-actions">
+      <span id="connection-status" class="status-badge">連線中...</span>
+      <a class="history-button" href="{{ url_for('web_api.history') }}">通報日誌</a>
+    </div>
+  </header>
+  <main class="dashboard">
+    <section class="panel realtime">
+      <h2>即時情況</h2>
+      <div id="realtime-list">
+        {% for event in events[:6] %}
+        <article class="event-card" data-status="{{ event.event_status }}">
+          <strong>{{ event.event_type }}</strong>
+          <span>{{ event.reported_at }}</span>
+          <span>{{ event.camera_id }}</span>
+        </article>
+        {% else %}
+        <p class="empty">目前沒有通報資料</p>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="panel map-panel">
+      <h2>工地地圖</h2>
+      <div id="map" aria-label="攝影機與事件座標地圖"></div>
+    </section>
+  </main>
+  <script id="initial-events" type="application/json">{{ events | tojson }}</script>
+  <script id="initial-cameras" type="application/json">{{ cameras | tojson }}</script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='js/map.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

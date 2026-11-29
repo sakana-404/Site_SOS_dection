@@ -1,0 +1,38 @@
+:root {
+  --navy: #17233c;
+  --blue: #2f6fed;
+  --red: #d14343;
+  --light: #f4f7fb;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--light); color: #1d2738; font-family: "Microsoft JhengHei", sans-serif; }
+header { display: flex; align-items: center; justify-content: space-between; background: var(--navy); color: white; padding: 16px 24px; }
+header h1 { margin: 0; font-size: 22px; }
+.header-actions { display: flex; align-items: center; gap: 10px; }
+.history-button { display: inline-block; padding: 8px 14px; border-radius: 6px; background: var(--blue); color: white; font-weight: bold; text-decoration: none; }
+.history-button:hover { background: #245bc4; }
+.status-badge { padding: 6px 10px; border-radius: 999px; background: #64748b; }
+.status-badge.connected { background: #1f9d55; }
+.dashboard { display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: minmax(520px, calc(100vh - 100px)); gap: 16px; padding: 16px; }
+.panel { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 2px 12px rgb(23 35 60 / 8%); }
+.realtime { overflow-y: auto; }
+.map-panel { min-height: 520px; }
+.event-card { border-left: 4px solid var(--blue); background: #edf3ff; margin-bottom: 10px; padding: 10px; display: grid; gap: 4px; }
+.event-card[data-status="處理完畢"] { border-left-color: #1f9d55; }
+#map { position: relative; height: calc(100% - 42px); min-height: 470px; z-index: 0; overflow: hidden; border: 1px solid #cbd5e1; background: #eef2f7; }
+.map-marker { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; border: 3px solid white; border-radius: 50%; background: var(--blue); box-shadow: 0 1px 5px #555; }
+.map-marker.event { width: 24px; height: 24px; background: var(--red); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 10px rgb(209 67 67 / 20%); } }
+table { width: 100%; border-collapse: collapse; }
+th, td { border-bottom: 1px solid #e2e8f0; padding: 9px; text-align: left; }
+.history-link, .header-link { color: var(--blue); text-decoration: none; }
+.header-link { color: white; }
+.history-page { margin: 16px; overflow-x: auto; background: white; border-radius: 8px; padding: 16px; }
+.save-event { border: 0; border-radius: 4px; background: var(--blue); color: white; padding: 7px 10px; cursor: pointer; }
+.empty { color: #64748b; }
+@media (max-width: 800px) {
+  .dashboard { grid-template-columns: 1fr; grid-template-rows: auto minmax(520px, calc(100vh - 180px)); }
+  .realtime { max-height: 260px; }
+  #map { height: 470px; }
+}
