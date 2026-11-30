@@ -8,7 +8,7 @@
       if (!data.success) return;
       renderEvents(data.events);
       if (window.SOSMap) {
-        window.SOSMap.events = data.events;
+        window.SOSMap.events = activeEvents(data.events);
         window.SOSMap.render();
       }
     } catch (error) {
@@ -16,14 +16,23 @@
     }
   }
 
+  function activeEvents(events) {
+    return events.filter((event) => (
+      event.event_status === "已通報" || event.event_status === "處理中"
+    ));
+  }
+
   function renderEvents(events) {
+    const active = activeEvents(events);
     const realtime = document.getElementById("realtime-list");
     if (realtime) {
-      realtime.innerHTML = events.slice(0, 6).map((event) => (
+      realtime.innerHTML = active.slice(0, 6).map((event) => (
         '<article class="event-card" data-status="' + escapeHtml(event.event_status) + '">' +
+        '<span class="event-indicator" aria-hidden="true"></span>' +
+        '<div class="event-card-content">' +
         "<strong>" + escapeHtml(event.event_type) + "</strong>" +
         "<span>" + escapeHtml(event.reported_at) + "</span>" +
-        "<span>" + escapeHtml(event.camera_id) + "</span></article>"
+        "<span>" + escapeHtml(event.camera_id) + "</span></div></article>"
       )).join("") || '<p class="empty">目前沒有通報資料</p>';
     }
 

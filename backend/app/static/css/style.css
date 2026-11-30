@@ -18,12 +18,22 @@ header h1 { margin: 0; font-size: 22px; }
 .panel { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 2px 12px rgb(23 35 60 / 8%); }
 .realtime { overflow-y: auto; }
 .map-panel { min-height: 520px; }
-.event-card { border-left: 4px solid var(--blue); background: #edf3ff; margin-bottom: 10px; padding: 10px; display: grid; gap: 4px; }
-.event-card[data-status="處理完畢"] { border-left-color: #1f9d55; }
+.event-card { border-left: 4px solid var(--red); background: #fff1f0; margin-bottom: 10px; padding: 10px; display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: start; gap: 8px; }
+.event-card[data-status="處理中"] { border-left-color: #f0b429; background: #fff8e6; }
+.event-card-content { display: grid; gap: 4px; }
+.event-indicator { width: 12px; height: 12px; margin-top: 3px; border-radius: 50%; background: var(--red); animation: alert-pulse 1.2s ease-out infinite; }
+.event-card[data-status="處理中"] .event-indicator { background: #f0b429; animation: none; }
 #map { position: relative; height: calc(100% - 42px); min-height: 470px; z-index: 0; overflow: hidden; border: 1px solid #cbd5e1; background: #eef2f7; }
 .map-marker { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; border: 3px solid white; border-radius: 50%; background: var(--blue); box-shadow: 0 1px 5px #555; }
-.map-marker.event { width: 24px; height: 24px; background: var(--red); animation: pulse 1.2s infinite; }
-@keyframes pulse { 50% { box-shadow: 0 0 0 10px rgb(209 67 67 / 20%); } }
+.event-marker-reported { animation: map-event-pulse 1.2s ease-out infinite; }
+@keyframes alert-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(209 67 67 / 45%); }
+  50% { box-shadow: 0 0 0 7px rgb(209 67 67 / 0%); }
+}
+@keyframes map-event-pulse {
+  0%, 100% { stroke-width: 2; stroke-opacity: 1; }
+  50% { stroke-width: 7; stroke-opacity: 0.3; }
+}
 table { width: 100%; border-collapse: collapse; }
 th, td { border-bottom: 1px solid #e2e8f0; padding: 9px; text-align: left; }
 .history-link, .header-link { color: var(--blue); text-decoration: none; }

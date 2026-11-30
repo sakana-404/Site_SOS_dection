@@ -19,11 +19,14 @@
     <section class="panel realtime">
       <h2>即時情況</h2>
       <div id="realtime-list">
-        {% for event in events[:6] %}
+        {% for event in active_events[:6] %}
         <article class="event-card" data-status="{{ event.event_status }}">
-          <strong>{{ event.event_type }}</strong>
-          <span>{{ event.reported_at }}</span>
-          <span>{{ event.camera_id }}</span>
+          <span class="event-indicator" aria-hidden="true"></span>
+          <div class="event-card-content">
+            <strong>{{ event.event_type }}</strong>
+            <span>{{ event.reported_at }}</span>
+            <span>{{ event.camera_id }}</span>
+          </div>
         </article>
         {% else %}
         <p class="empty">目前沒有通報資料</p>
@@ -35,7 +38,7 @@
       <div id="map" aria-label="攝影機與事件座標地圖"></div>
     </section>
   </main>
-  <script id="initial-events" type="application/json">{{ events | tojson }}</script>
+  <script id="initial-events" type="application/json">{{ active_events | tojson }}</script>
   <script id="initial-cameras" type="application/json">{{ cameras | tojson }}</script>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

@@ -84,10 +84,15 @@ def index():
         current_app.logger.warning("Database unavailable for index data: %s", error)
         events = SAMPLE_EVENTS
         cameras = SAMPLE_CAMERAS
+    active_events = [
+        event for event in events
+        if event.get("event_status") in {"已通報", "處理中"}
+    ]
 
     return render_template(
         "index.html",
         events=events,
+        active_events=active_events,
         cameras=cameras,
         database_available=bool(events),
     )

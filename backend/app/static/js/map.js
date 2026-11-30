@@ -53,14 +53,24 @@
         }).bindTooltip(camera.camera_id).addTo(this.leafMap);
       });
 
-      this.events.slice(0, 20).forEach((event) => {
+      this.events
+        .filter((event) => (
+          event.event_status === "已通報" || event.event_status === "處理中"
+        ))
+        .slice(0, 20)
+        .forEach((event) => {
         if (event.latitude == null || event.longitude == null) return;
+        const reported = event.event_status === "已通報";
+        const eventColor = reported ? "#d14343" : "#f0b429";
         L.circleMarker([event.latitude, event.longitude], {
           radius: 10,
-          color: "#ffffff",
+          color: eventColor,
           weight: 2,
-          fillColor: "#d14343",
-          fillOpacity: 0.9
+          fillColor: eventColor,
+          fillOpacity: 0.95,
+          className: reported
+            ? "event-marker event-marker-reported"
+            : "event-marker event-marker-processing"
         }).bindTooltip(event.event_type + "：" + event.camera_id).addTo(this.leafMap);
       });
 
