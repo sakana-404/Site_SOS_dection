@@ -1,6 +1,6 @@
 """REST API endpoints for edge devices."""
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from ..services.event_handler import EventHandler
 
@@ -63,7 +63,7 @@ def _create_event(event_type: str):
     except ValueError as error:
         return jsonify({"success": False, "error": str(error)}), 400
     except Exception as error:
-        request.app.logger.exception("Edge API database operation failed: %s", error)
+        current_app.logger.exception("Edge API operation failed: %s", error)
         return jsonify({"success": False, "error": "Database operation failed"}), 500
 
 

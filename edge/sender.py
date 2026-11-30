@@ -1,6 +1,6 @@
 """HTTP/HTTPS JSON sender for Site SOS edge events."""
 
-from typing import Any
+from typing import Any, Dict, Optional
 
 import requests
 
@@ -47,7 +47,9 @@ class EdgeSender:
         self.verify_tls = verify_tls
         self.timeout = timeout
 
-    def _send(self, event_name: str, details: str | None = None) -> dict[str, Any]:
+    def _send(
+        self, event_name: str, details: Optional[str] = None
+    ) -> Dict[str, Any]:
         """Send one event type to the backend.
 
         Args:
@@ -69,7 +71,7 @@ class EdgeSender:
             if len(details) > 2000:
                 raise ValueError("details must not exceed 2000 characters")
 
-        payload: dict[str, Any] = {}
+        payload: Dict[str, Any] = {}
         if details:
             payload["details"] = details
 
@@ -97,7 +99,7 @@ class EdgeSender:
             )
         return body
 
-    def send_environment(self, details: str | None = None) -> dict[str, Any]:
+    def send_environment(self, details: Optional[str] = None) -> Dict[str, Any]:
         """Send an environment-anomaly event.
 
         Args:
@@ -108,7 +110,7 @@ class EdgeSender:
         """
         return self._send("environment", details)
 
-    def send_human(self, details: str | None = None) -> dict[str, Any]:
+    def send_human(self, details: Optional[str] = None) -> Dict[str, Any]:
         """Send a person-anomaly event.
 
         Args:
@@ -119,7 +121,7 @@ class EdgeSender:
         """
         return self._send("human", details)
 
-    def send_fall(self, details: str | None = None) -> dict[str, Any]:
+    def send_fall(self, details: Optional[str] = None) -> Dict[str, Any]:
         """Send a person-fall event.
 
         Args:
@@ -130,7 +132,7 @@ class EdgeSender:
         """
         return self._send("fall", details)
 
-    def check_health(self) -> dict[str, Any]:
+    def check_health(self) -> Dict[str, Any]:
         """Check that the backend is reachable.
 
         Args:

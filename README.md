@@ -45,29 +45,58 @@ DB_NAME=site_sos
 
 連線設定由 `backend/config.py` 讀取並傳給 `backend/app/models.py`。
 
-## Edge 端測試
+## Edge 端區網警報測試
 
-在 edge 電腦建立 `edge/.env`：
+主機與 Edge 裝置連到同一個手機熱點時，在主機 PowerShell 查詢 Wi-Fi IPv4：
+
+```powershell
+Get-NetIPAddress -AddressFamily IPv4 |
+  Where-Object { $_.InterfaceAlias -match 'Wi-Fi|WLAN' -and $_.IPAddress -notlike '169.254.*' } |
+  Select-Object InterfaceAlias,IPAddress
+```
+
+目前查詢到本工作環境的 Wi-Fi IPv4 是 `10.180.144.160`。熱點重新連線後 IP 可能改變，請以主機當下查到的位址為準。
+
+Edge 電腦的 `edge/.env` 設定如下，將 `SOS_HOST` 換成主機當下的 Wi-Fi IPv4：
 
 ```text
-SOS_HOST=主機區網IP
+SOS_HOST=10.180.144.160
 SOS_PORT=5000
-SOS_USE_HTTPS=true
+SOS_USE_HTTPS=false
 SOS_VERIFY_TLS=false
 DEVICE_ID=CAM-TEST-001
 VERIFICATION_KEY=TESTKEY000000001
 ```
 
-執行：
+完整測試流程：
 
-```powershell
-cd edge
-python -m pip install -r requirements.txt
-python main.py health
-python main.py human --details "偵測到SOS手勢"
-python main.py environment --details "偵測到環境異常"
-python main.py fall --details "偵測到人員墜落"
-```
+1. 主機與 Edge 電腦連接同一個手機熱點。
+2. 啟動 MySQL，確認 `backend/.env` 的 DB 連線資料正確，並已匯入 `backend/database/data.sql`。
+3. 主機進入 `backend` 目錄執行 `python run.py`。目前空憑證會啟動 HTTP；確認輸出有 `Running on all addresses (0.0.0.0)`。
+4. Edge 電腦進入 `edge` 目錄執行以下命令，先安裝套件並測試連線：
 
-跨電腦傳送時，主機需監聽 `0.0.0.0:5000`，edge 電腦連線的 IP 必須是主機的區網 IP。
-Windows 防火牆需允許對應 TCP Port；使用自簽憑證時可先將 `SOS_VERIFY_TLS=false`。
+   ```powershell
+   python -m pip install -r requirements.txt
+   python main.py health
+   ```
+
+   回傳 `success: True` 代表 Edge 電腦能連到後端。也可在 Edge 電腦使用 `Test-NetConnection 10.180.144.160 -Port 5000` 測 TCP 連線。
+
+5. 傳送一筆測試警報：
+
+   ```powershell
+   python main.py human --details "區網測試：SOS手勢"
+   ```
+
+6. 成功時終端機應回傳 `success: True` 和事件資料；主機網頁的即時情況應在數秒內出現「人員異常」，地圖顯示事件標記。按頂端「通報日誌」可查看歷史資料。
+7. 在 MySQL 確認資料已寫入：
+
+   ```sql
+   USE site_sos;
+   SELECT event_id, reported_at, camera_id, latitude, longitude, event_type, event_status, details
+   FROM event_records
+   ORDER BY event_id DESC
+   LIMIT 5;
+   ```
+
+若 TCP 測試失敗，確認主機 Windows 防火牆允許 TCP 5000 入站，且手機熱點沒有啟用裝置隔離。TCP 可連線但 `health` 失敗時，檢查後端是否持續執行及 IP 是否正確。Health 成功但警報回傳失敗時，檢查主機後端錯誤訊息、MySQL 狀態，以及資料庫 `cameras` 表的攝影機編號和驗證金鑰。HTTP 適合同一可信任熱點測試；正式部署應設定 HTTPS 憑證。
