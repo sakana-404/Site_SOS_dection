@@ -8,7 +8,7 @@
       if (!data.success) return;
       renderEvents(data.events);
       if (window.SOSMap) {
-        window.SOSMap.events = activeEvents(data.events);
+        window.SOSMap.events = data.events;
         window.SOSMap.render();
       }
     } catch (error) {

@@ -1,19 +1,21 @@
-# 環境異常手勢偵測，不用寫
+# 環境異常手勢偵測與主機通報。
 
 # 多人叉叉手勢辨識精簡版（不錄影）
 # 安裝：python -m pip install ultralytics opencv-python lap
 # 執行：python environment_detector_simple.py；按 Q / Esc 離開。
 # 與原版相同：YOLOv8n Pose、ByteTrack、640 輸入及全部手勢/平滑條件。
 
-from dataclasses import dataclass
-from math import hypot
-from pathlib import Path
-from types import SimpleNamespace
+import json
 import os
 import time
 from collections import deque
+from dataclasses import dataclass
+from math import exp, hypot
+from pathlib import Path
 from statistics import median
-from math import exp
+from types import SimpleNamespace
+
+from sender import EdgeSender
 
 # 基本設定
 # 攝影機編號：0 通常是內建或第一台攝影機。
@@ -467,11 +469,28 @@ class PeopleSequences:
 # 最終通報內容。
 # 每次完成完整順序只回傳這一句，不輸出人物 ID 或中間提示。
 def alert_message(identity):
-    return "環境有問題"
+    """Format the confirmed environment alert with a local timestamp.
+
+    Args:
+        identity: Tracker identity associated with the completed gesture.
+
+    Returns:
+        Timestamped alert details suitable for the backend event payload.
+    """
+    timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    return f"[{timestamp}] 環境有問題"
 
 
 # 主程式：開啟鏡頭、追蹤人物、畫骨架與顯示狀態。
-def main():
+def main(sender=None):
+    """Run environment gesture detection and send each confirmed alert.
+
+    Args:
+        sender: Optional edge sender, primarily for integrated execution and tests.
+
+    Returns:
+        None.
+    """
     try:
         import cv2
 
@@ -480,6 +499,9 @@ def main():
         raise RuntimeError(
             "Install dependencies first: py -3.12 -m pip install -U ultralytics opencv-python lap"
         ) from exc
+
+    if sender is None:
+        sender = EdgeSender()
 
     cache = (
         Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".cache")))
@@ -592,7 +614,8 @@ def main():
 
             # 只有同一 ID 的兩階段順序完成，才回傳 ID 並印出一次通報。
             for identity in people.update(observations, now):
-                print(alert_message(identity), flush=True)
+                response = sender.send_environment(alert_message(identity))
+                print(json.dumps(response, ensure_ascii=False), flush=True)
 
                 # 保留原有事件時間記錄，不會重複印出通報。
                 recent[identity] = now + 5

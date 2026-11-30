@@ -6,6 +6,44 @@
     return element ? JSON.parse(element.textContent) : [];
   }
 
+  function isNewerEvent(candidate, current) {
+    const candidateTime = Date.parse(candidate.reported_at) || 0;
+    const currentTime = Date.parse(current.reported_at) || 0;
+    if (candidateTime !== currentTime) return candidateTime > currentTime;
+    return Number(candidate.event_id) > Number(current.event_id);
+  }
+
+  function prioritizedEventsByCamera(events) {
+    const priority = {
+      "已通報": 3,
+      "處理中": 2,
+      "處理完畢": 1
+    };
+    const selected = new Map();
+
+    events.forEach((event) => {
+      const eventPriority = priority[event.event_status];
+      if (eventPriority === undefined || !event.camera_id) return;
+
+      const key = String(event.camera_id);
+      const current = selected.get(key);
+      if (
+        !current ||
+        eventPriority > current.priority ||
+        (
+          eventPriority === current.priority &&
+          isNewerEvent(event, current.event)
+        )
+      ) {
+        selected.set(key, {event: event, priority: eventPriority});
+      }
+    });
+
+    return Array.from(selected.values())
+      .map((item) => item.event)
+      .filter((event) => event.event_status !== "處理完畢");
+  }
+
   window.SOSMap = {
     cameras: readJson("initial-cameras"),
     events: readJson("initial-events"),
@@ -53,26 +91,25 @@
         }).bindTooltip(camera.camera_id).addTo(this.leafMap);
       });
 
-      this.events
-        .filter((event) => (
-          event.event_status === "已通報" || event.event_status === "處理中"
-        ))
+      prioritizedEventsByCamera(this.events)
         .slice(0, 20)
         .forEach((event) => {
-        if (event.latitude == null || event.longitude == null) return;
-        const reported = event.event_status === "已通報";
-        const eventColor = reported ? "#d14343" : "#f0b429";
-        L.circleMarker([event.latitude, event.longitude], {
-          radius: 10,
-          color: eventColor,
-          weight: 2,
-          fillColor: eventColor,
-          fillOpacity: 0.95,
-          className: reported
-            ? "event-marker event-marker-reported"
-            : "event-marker event-marker-processing"
-        }).bindTooltip(event.event_type + "：" + event.camera_id).addTo(this.leafMap);
-      });
+          if (event.latitude == null || event.longitude == null) return;
+          const reported = event.event_status === "已通報";
+          const eventColor = reported ? "#d14343" : "#f0b429";
+          L.circleMarker([event.latitude, event.longitude], {
+            radius: 10,
+            color: eventColor,
+            weight: 2,
+            fillColor: eventColor,
+            fillOpacity: 0.95,
+            className: reported
+              ? "event-marker event-marker-reported"
+              : "event-marker event-marker-processing"
+          }).bindTooltip(
+            event.event_status + "：" + event.event_type + "：" + event.camera_id
+          ).addTo(this.leafMap);
+        });
 
       this.leafMap.fitBounds([
         [24.1782778, 120.6465278],

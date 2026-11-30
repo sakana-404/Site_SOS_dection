@@ -100,3 +100,73 @@ VERIFICATION_KEY=TESTKEY000000001
    ```
 
 若 TCP 測試失敗，確認主機 Windows 防火牆允許 TCP 5000 入站，且手機熱點沒有啟用裝置隔離。TCP 可連線但 `health` 失敗時，檢查後端是否持續執行及 IP 是否正確。Health 成功但警報回傳失敗時，檢查主機後端錯誤訊息、MySQL 狀態，以及資料庫 `cameras` 表的攝影機編號和驗證金鑰。HTTP 適合同一可信任熱點測試；正式部署應設定 HTTPS 憑證。
+
+## Edge 姿勢辨識與主機通報
+
+在 Edge 端的 `edge` 目錄安裝 `requirements.txt` 後，先確認 `.env` 中 `SOS_HOST`、`DEVICE_ID` 與 `VERIFICATION_KEY` 設定正確。啟動主機後端與 MySQL，再執行辨識程序：
+
+```powershell
+# 同時執行人員 SOS 與環境異常辨識，共用同一個攝影機和 YOLO 推論
+python main.py detect-both --source 0
+
+# 如需單獨執行，也可選擇其中一種辨識器
+python main.py detect-human --source 0
+python main.py detect-environment
+```
+
+`detect-both` 只開啟一次攝影機，將每個影格交由同一個 YOLO 姿勢模型推論，再分別套用人員異常與環境異常原有的判斷條件；原有門檻與狀態機不變。若同一台攝影機同時觸發兩種事件，兩種事件會分別傳送。按 `Q` 或 `Esc` 結束。主機收到告警後，Edge 終端機會印出主機回傳的 JSON 結果。
+
+### 傳輸格式
+
+使用 HTTPS/HTTP POST、`Content-Type: application/json`，攝影機編號及驗證金鑰放在 Header；事件類型由 API 路徑決定。
+
+人員異常手勢：
+
+```http
+POST /api/edge/human
+X-Camera-ID: CAM-TEST-001
+X-Verification-Key: <16字元驗證金鑰>
+Content-Type: application/json
+```
+
+```json
+{
+  "details": "[2026-12-01 04:00:00] 人員異常"
+}
+```
+
+環境異常手勢：
+
+```http
+POST /api/edge/environment
+X-Camera-ID: CAM-TEST-001
+X-Verification-Key: <16字元驗證金鑰>
+Content-Type: application/json
+```
+
+```json
+{
+  "details": "[2026-12-01 04:00:00] 環境有問題"
+}
+```
+
+成功時主機回傳 HTTP 201，JSON 結構如下：
+
+```json
+{
+  "success": true,
+  "event": {
+    "event_id": 123,
+    "camera_id": "CAM-TEST-001",
+    "latitude": 24.1817778,
+    "longitude": 120.6465278,
+    "event_type": "環境異常",
+    "event_status": "已通報",
+    "details": "[2026-12-01 04:00:00] 環境有問題"
+  }
+}
+```
+
+事件座標取自 MySQL `cameras` 表中該攝影機的座標；通報時間由主機建立。辨識事件傳送由 `sender.py` 封裝 JSON 並送至後端，API 欄位及路徑詳見 `docs/api_spec.md`。
+
+環境異常與人員異常均會在 `details` 中附上 `[YYYY-MM-DD HH:MM:SS]` 本機時間戳。地圖若同一攝影機有多筆事件，只顯示優先級最高的一筆：已通報（紅色）> 處理中（黃色）> 處理完畢；處理完畢事件不建立地圖事件標記，但攝影機本身的藍色位置標記仍保留。

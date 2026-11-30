@@ -1,4 +1,4 @@
-# 人員異常手勢偵測，不用寫
+# 人員異常手勢偵測與主機通報。
 
 """使用 YOLOv8n-pose 分析攝影機、影片或圖片中的人體姿勢。"""
 
@@ -6,12 +6,15 @@ from __future__ import annotations
 
 # 標準函式庫：解析命令列參數與產生告警時間。
 import argparse
+import json
 import time
 
 # 第三方套件：OpenCV 負責畫面顯示，NumPy 負責座標運算，YOLO 負責姿勢偵測。
 import cv2
 import numpy as np
 from ultralytics import YOLO
+
+from sender import EdgeSender
 
 
 # YOLOv8-pose 採用的 COCO 人體關鍵點索引；此程式只需要肩、肘、腕與髖部。
@@ -151,11 +154,21 @@ def is_distress_gesture(
     )
 
 
-def main() -> None:
-    """載入模型、逐幀判斷姿勢，並顯示與輸出告警結果。"""
+def main(argv=None, sender=None) -> None:
+    """載入模型、逐幀判斷姿勢，並將已確認告警傳送至主機。
+
+    Args:
+        argv: Optional detector command-line arguments.
+        sender: Optional edge sender, primarily for integrated execution and tests.
+
+    Returns:
+        None.
+    """
 
     # 解析使用者參數並載入 YOLO 姿勢模型。
-    args = build_parser().parse_args()
+    args = build_parser().parse_args(argv)
+    if sender is None:
+        sender = EdgeSender()
     model = YOLO(args.model)
 
     # 組合 YOLO 推論參數；使用串流模式可逐幀處理，避免一次載入完整影片。
@@ -187,7 +200,7 @@ def main() -> None:
                 boxes = result.boxes.xyxy.cpu().numpy()
 
                 for points, confidences, box in zip(
-                    all_points, all_confidences, boxes, strict=False
+                    all_points, all_confidences, boxes
                 ):
                     if not is_distress_gesture(
                         points, confidences, args.keypoint_confidence
@@ -212,7 +225,9 @@ def main() -> None:
             matching_frames = matching_frames + 1 if gesture_found else 0
             confirmed = matching_frames >= max(1, args.hold_frames)
             if confirmed and not alert_active:
-                print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] 人員異常", flush=True)
+                details = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] 人員異常"
+                response = sender.send_human(details)
+                print(json.dumps(response, ensure_ascii=False), flush=True)
                 alert_active = True
             elif not gesture_found:
                 # 動作解除後重設狀態，讓下一次出現時能再次通報。
