@@ -17,7 +17,8 @@ from ultralytics import YOLO
 from sender import EdgeSender
 
 
-# YOLOv8-pose 採用的 COCO 人體關鍵點索引；此程式只需要肩、肘、腕與髖部。
+# YOLOv8-pose 採用的 COCO 人體關鍵點索引。
+NOSE, LEFT_EAR, RIGHT_EAR = 0, 3, 4
 LEFT_SHOULDER, RIGHT_SHOULDER = 5, 6
 LEFT_ELBOW, RIGHT_ELBOW = 7, 8
 LEFT_WRIST, RIGHT_WRIST = 9, 10
@@ -58,7 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--hold-frames",
         type=int,
-        default=5,
+        default=1,
         help="Consecutive matching frames required before reporting an alert",
     )
     # 執行裝置與輸出檔案選項。
@@ -68,27 +69,26 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def is_distress_gesture(
-    points: np.ndarray, confidences: np.ndarray, min_confidence: float
+    points: np.ndarray,
+    confidences: np.ndarray,
+    min_confidence: float,
+    diagnostics: list[str] | None = None,
 ) -> bool:
-    """判斷是否為「一手放胸前、另一手舉高」的求助姿勢，不限制左右手。
-
-    所有距離都依被偵測者的肩寬與軀幹高度正規化，讓規則在不同拍攝距離下
-    仍能維持一致效果。
-    """
-    # 基本檢查只強制要求雙肩與雙手腕；近距離半身畫面常看不到髖部，
-    # 但仍可能完整呈現求助手勢。
-    base_required = np.array(
-        [LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_WRIST, RIGHT_WRIST]
-    )
-    if confidences is None or np.any(confidences[base_required] < min_confidence):
+    """判斷是否單手伸直朝上，或一手放胸前且另一手舉高。"""
+    if confidences is None or np.any(
+        confidences[[LEFT_SHOULDER, RIGHT_SHOULDER]] < min_confidence
+    ):
+        if diagnostics is not None:
+            diagnostics.append("Shoulder confidence too low")
         return False
 
-    # 計算肩膀中心與肩寬。肩寬太小通常代表偵測不可靠，直接略過。
     left_shoulder = points[LEFT_SHOULDER]
     right_shoulder = points[RIGHT_SHOULDER]
     shoulder_center = (left_shoulder + right_shoulder) / 2
     shoulder_width = float(np.linalg.norm(left_shoulder - right_shoulder))
     if shoulder_width < 10:
+        if diagnostics is not None:
+            diagnostics.append("Shoulder width below 10 px")
         return False
 
     hips_visible = (
@@ -96,61 +96,116 @@ def is_distress_gesture(
         and confidences[RIGHT_HIP] >= min_confidence
     )
     if hips_visible:
-        # 髖部可見時，依真實軀幹方向推算胸口中心與軀幹高度。
         hip_center = (points[LEFT_HIP] + points[RIGHT_HIP]) / 2
         torso_vector = hip_center - shoulder_center
-        torso_height = float(np.linalg.norm(torso_vector))
-        chest_center = shoulder_center + 0.30 * torso_vector
     else:
-        # 半身畫面的備援估算；影像座標的 y 正方向為向下。
+        torso_vector = np.array([0.0, 1.6 * shoulder_width])
+
+    torso_height = float(np.linalg.norm(torso_vector))
+    if torso_height < 0.5 * shoulder_width or torso_vector[1] <= 0:
         torso_height = 1.6 * shoulder_width
-        chest_center = shoulder_center + np.array([0.0, 0.48 * shoulder_width])
+        torso_vector = np.array([0.0, torso_height])
+    torso_down = torso_vector / torso_height
+    torso_across = np.array([torso_down[1], -torso_down[0]])
+    chest_depth = min(0.30 * torso_height, 0.65 * shoulder_width)
+    chest_center = shoulder_center + chest_depth * torso_down
+    chest_radius_x = 0.48 * shoulder_width
+    chest_radius_y = min(0.40 * shoulder_width, 0.24 * torso_height)
 
-    # 以橢圓區域代表胸口，範圍隨人物尺寸縮放。
-    chest_radius_x = 0.78 * shoulder_width
-    chest_radius_y = max(0.52 * shoulder_width, 0.30 * torso_height)
-
-    def at_chest(wrist_index: int) -> bool:
-        """檢查指定手腕是否落在估算出的胸口橢圓範圍內。"""
-
-        offset = points[wrist_index] - chest_center
-        # 橢圓範圍可容許透視與交叉手臂造成的偏移，同時避免把自然下垂的手誤判為胸前。
-        return (
-            (offset[0] / chest_radius_x) ** 2
-            + (offset[1] / chest_radius_y) ** 2
-            <= 1.0
+    def at_chest(wrist_index: int, elbow_index: int, shoulder_index: int) -> bool:
+        if np.any(confidences[[wrist_index, elbow_index]] < min_confidence):
+            return False
+        wrist = points[wrist_index]
+        offset = wrist - chest_center
+        across = np.dot(offset, torso_across) / chest_radius_x
+        down = np.dot(offset, torso_down) / chest_radius_y
+        shoulder_side = np.sign(
+            np.dot(points[shoulder_index] - shoulder_center, torso_across)
         )
+        inward_reach = shoulder_side * np.dot(
+            points[elbow_index] - wrist, torso_across
+        )
+        return across**2 + down**2 <= 1.0 and inward_reach >= 0.12 * shoulder_width
 
-    def raised(wrist_index: int, elbow_index: int, shoulder_index: int) -> bool:
-        """檢查手臂是否主要朝上，並在手肘可見時進一步排除平舉。"""
-
+    def raised(
+        wrist_index: int, elbow_index: int, shoulder_index: int, ear_index: int | None
+    ) -> bool:
+        if confidences[wrist_index] < min_confidence:
+            return False
         wrist = points[wrist_index]
         shoulder = points[shoulder_index]
-        wrist_y = wrist[1]
-        shoulder_line_y = min(left_shoulder[1], right_shoulder[1])
-        vertical_rise = shoulder_line_y - wrist_y
+        vertical_rise = shoulder[1] - wrist[1]
         horizontal_reach = abs(wrist[0] - shoulder[0])
 
-        # 手腕除了要明顯高於肩膀，垂直上升量也必須大於水平伸展量。
-        # 這可排除向斜上方伸直、但實際上接近平舉的手臂。
-        high_enough = vertical_rise >= 0.30 * shoulder_width
-        mostly_vertical = vertical_rise >= 1.05 * horizontal_reach
-        if not (high_enough and mostly_vertical):
+        if ear_index is not None and vertical_rise > 0:
+            other_ear = RIGHT_EAR if ear_index == LEFT_EAR else LEFT_EAR
+            ear = None
+            if confidences[ear_index] >= min_confidence:
+                ear = points[ear_index]
+            elif confidences[NOSE] >= min_confidence:
+                side = np.sign(np.dot(shoulder - shoulder_center, torso_across))
+                ear = points[NOSE] + side * (0.20 * shoulder_width) * torso_across
+            elif confidences[other_ear] >= min_confidence:
+                head_along_torso = np.dot(points[other_ear] - shoulder, torso_down)
+                ear = shoulder + head_along_torso * torso_down
+
+            if ear is not None:
+                if np.linalg.norm(wrist - ear) <= 0.35 * shoulder_width:
+                    return True
+                if confidences[elbow_index] >= min_confidence:
+                    forearm = wrist - points[elbow_index]
+                    length = np.linalg.norm(forearm)
+                    if length > 0:
+                        direction = forearm / length
+                        palm_reach = np.clip(
+                            np.dot(ear - wrist, direction), 0, 0.25 * shoulder_width
+                        )
+                        palm = wrist + palm_reach * direction
+                        if np.linalg.norm(palm - ear) <= 0.25 * shoulder_width:
+                            return True
+
+        max_horizontal_ratio = np.tan(np.deg2rad(20)) if ear_index is None else 1.0
+        if vertical_rise <= 0 or horizontal_reach > vertical_rise * max_horizontal_ratio:
             return False
 
         if confidences[elbow_index] < min_confidence:
-            return True
-        # 手肘可見時，要求手腕也高於手肘，以排除僅水平伸直的手臂。
-        elbow_y = points[elbow_index][1]
-        return wrist_y < elbow_y - 0.10 * shoulder_width
+            return False
+        elbow = points[elbow_index]
+        upper_arm = shoulder - elbow
+        forearm = wrist - elbow
+        length_product = np.linalg.norm(upper_arm) * np.linalg.norm(forearm)
+        return length_product > 0 and np.dot(upper_arm, forearm) <= (
+            np.cos(np.deg2rad(165)) * length_product
+        )
 
-    # 左手胸前搭配右手舉高，或右手胸前搭配左手舉高，皆視為符合。
+    left_chest = at_chest(LEFT_WRIST, LEFT_ELBOW, LEFT_SHOULDER)
+    right_chest = at_chest(RIGHT_WRIST, RIGHT_ELBOW, RIGHT_SHOULDER)
+    left_raised = raised(LEFT_WRIST, LEFT_ELBOW, LEFT_SHOULDER, LEFT_EAR)
+    right_raised = raised(RIGHT_WRIST, RIGHT_ELBOW, RIGHT_SHOULDER, RIGHT_EAR)
+    left_vertical = raised(LEFT_WRIST, LEFT_ELBOW, LEFT_SHOULDER, None)
+    right_vertical = raised(RIGHT_WRIST, RIGHT_ELBOW, RIGHT_SHOULDER, None)
+    if diagnostics is not None:
+        for side, shoulder, elbow, wrist, chest, up, vertical in (
+            ("L", LEFT_SHOULDER, LEFT_ELBOW, LEFT_WRIST, left_chest, left_raised, left_vertical),
+            ("R", RIGHT_SHOULDER, RIGHT_ELBOW, RIGHT_WRIST, right_chest, right_raised, right_vertical),
+        ):
+            dx, dy = points[wrist] - points[shoulder]
+            angle = np.degrees(np.arctan2(-dy, abs(dx)))
+            elbow_status = "low conf"
+            if confidences[elbow] >= min_confidence:
+                upper = points[shoulder] - points[elbow]
+                lower = points[wrist] - points[elbow]
+                cross = upper[0] * lower[1] - upper[1] * lower[0]
+                elbow_angle = np.degrees(np.arctan2(abs(cross), np.dot(upper, lower)))
+                elbow_status = f"{elbow_angle:.0f} deg"
+            diagnostics.append(
+                f"{side} raise {'OK' if up else 'NO'} ({angle:.0f} deg), "
+                f"elbow {elbow_status}, chest {'OK' if chest else 'NO'}, "
+                f"solo {'OK' if vertical else 'NO'}"
+            )
     return (
-        at_chest(LEFT_WRIST)
-        and raised(RIGHT_WRIST, RIGHT_ELBOW, RIGHT_SHOULDER)
-    ) or (
-        at_chest(RIGHT_WRIST)
-        and raised(LEFT_WRIST, LEFT_ELBOW, LEFT_SHOULDER)
+        left_vertical or right_vertical
+        or (left_chest and right_raised) or (right_chest and left_raised)
     )
 
 
