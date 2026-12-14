@@ -14,6 +14,7 @@ class EdgeSender:
         "environment": "/api/edge/environment",
         "human": "/api/edge/human",
         "fall": "/api/edge/fall",
+        "test": "/api/edge/test",
     }
 
     def __init__(
@@ -131,6 +132,17 @@ class EdgeSender:
             Server JSON response.
         """
         return self._send("fall", details)
+
+    def send_test(self, details: Optional[str] = None) -> Dict[str, Any]:
+        """Send an Edge-to-host system test event.
+
+        Args:
+            details: Optional test details.
+
+        Returns:
+            Server JSON response.
+        """
+        return self._send("test", details)
 
     def check_health(self) -> Dict[str, Any]:
         """Check that the backend is reachable.

@@ -110,3 +110,16 @@ def fall_event():
         {"latitude": 25.033, "longitude": 121.565}
     """
     return _create_event("人員墜落")
+
+
+@edge_api.post("/api/edge/test")
+def system_test_event():
+    """Receive a system connectivity test event from an Edge device.
+
+    Example:
+        POST /api/edge/test
+        X-Camera-ID: CAM-TEST-001
+        X-Verification-Key: TESTKEY000000001
+        {"details": "ESP32 USB periodic connection test"}
+    """
+    return _create_event("系統測試")

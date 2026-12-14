@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS event_records (
     camera_id VARCHAR(64) NOT NULL COMMENT '感測器編號',
     latitude DECIMAL(10, 7) NOT NULL COMMENT '緯度',
     longitude DECIMAL(10, 7) NOT NULL COMMENT '經度',
-    event_type ENUM('環境異常', '人員異常', '人員墜落') NOT NULL COMMENT '事件類型',
+    event_type ENUM('環境異常', '人員異常', '人員墜落', '系統測試') NOT NULL COMMENT '事件類型',
     event_status ENUM('已通報', '處理中', '處理完畢') NOT NULL DEFAULT '已通報',
     details TEXT NULL COMMENT '管理者事後資訊',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS event_records (
     INDEX idx_event_status (event_status),
     INDEX idx_event_camera (camera_id)
 ) ENGINE=InnoDB COMMENT='歷史通報紀錄';
+
+-- Also upgrades an existing installation without recreating the table.
+ALTER TABLE event_records
+    MODIFY COLUMN event_type
+        ENUM('環境異常', '人員異常', '人員墜落', '系統測試')
+        NOT NULL COMMENT '事件類型';
 
 INSERT INTO cameras
     (camera_id, latitude, longitude, joined_at, verification_key)

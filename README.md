@@ -162,23 +162,20 @@ Content-Type: application/json
 
 ESP32 的 USB 序列連線需由此監聽程式獨占；不要同時開啟 Arduino Serial Monitor，否則它可能占用 COM 埠。
 
-### HC-SR501 USB 到主機連線測試
+### ESP32 每分鐘 USB 系統測試（不使用感測器）
 
-使用此測試確認「PIR 感測器 → ESP32 USB 序列埠 → Edge 筆電 → 主機 API」整條資料路徑。原本提供的 PIR 範例只控制蜂鳴器，沒有序列埠輸出；請先在 Arduino IDE 開啟 `esp32/pir_usb_test.ino`，選擇 ESP32 開發板與正確連接埠，燒錄到 ESP32。此測試 sketch 保留 GPIO16 蜂鳴器及 GPIO17 HC-SR501 輸入，並在 PIR 訊號由 LOW 變 HIGH 時只輸出一行 `PIR_USB_TEST_MOTION`。
+若只需驗證 USB 序列訊號能否轉送到主機，可在 Arduino IDE 開啟 `esp32/periodic_usb_test/periodic_usb_test.ino` 並燒錄至 ESP32。此測試程式不讀取感測器、不控制蜂鳴器；上電後每隔 60 秒透過 USB 輸出一行 `ESP32_PERIODIC_TEST`。
 
-1. 確認主機 Flask、MySQL 正在執行；Edge 的 `.env` 主機 IP、`DEVICE_ID` 與 `VERIFICATION_KEY` 已設定正確。
-2. ESP32 USB 連接 Edge 筆電。關閉 Arduino Serial Monitor，避免 COM 埠被占用；HC-SR501 上電後先等模組穩定。
-3. 在 Edge 的 `edge` 目錄執行：
+關閉 Arduino Serial Monitor，於 Edge 的 `edge` 目錄執行：
 
-   ```powershell
-   python -m pip install -r requirements.txt
-   python main.py health
-   python main.py test-pir --port COM5
-   ```
+```powershell
+python main.py health
+python main.py test-esp32 --port COM5
+```
 
-4. 在 HC-SR501 前移動觸發感測。蜂鳴器響起時，Edge CMD 應收到主機回傳的 JSON，主機網頁左側應出現一筆「人員異常」測試通報，歷史日誌及資料庫亦會新增紀錄。按 `Ctrl+C` 停止監聽。
+將 `COM5` 換成 ESP32 實際序列埠。每收到一行訊息，Edge 會以本機系統時間呼叫系統測試 API，網頁顯示「系統測試」，不會觸發 LINE 緊急通知；每分鐘會新增一筆測試事件。按 `Ctrl+C` 停止。ESP32 使用 `millis()` 計算開機後的 60 秒間隔；事件的年月日時分秒由 Edge 電腦加上。
 
-此測試會將每個 PIR 上升沿記錄成「人員異常」事件，以驗證通訊流程；它不是跌倒判斷。若 LINE Bot 已設定，測試事件也會觸發 LINE 通知，請先確認可以接受測試通知。請將 `COM5` 換成裝置管理員顯示的實際 COM 埠。
+若資料庫已建立，請先執行 `backend/database/data.sql` 中的 `ALTER TABLE event_records` 升級語句，將 `系統測試` 加入事件類型。
 
 ### 傳輸格式
 

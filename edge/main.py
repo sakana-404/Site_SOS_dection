@@ -30,7 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
             "detect-environment",
             "detect-both",
             "detect-fall",
-            "test-pir",
+            "test-esp32",
         ],
         help="Operation to execute",
     )
@@ -74,10 +74,10 @@ def main() -> int:
 
             run_fall_listener(argv=detector_args, sender=sender)
             return 0
-        if args.event == "test-pir":
-            from pir_serial_test import main as run_pir_listener
+        if args.event == "test-esp32":
+            from usb_serial_test import main as run_usb_test_listener
 
-            run_pir_listener(argv=detector_args, sender=sender)
+            run_usb_test_listener(argv=detector_args, sender=sender)
             return 0
         if args.event == "health":
             result = sender.check_health()

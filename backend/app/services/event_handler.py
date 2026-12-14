@@ -9,7 +9,7 @@ from .line_notifier import LineNotifier
 from .socket_service import SocketService
 
 
-VALID_EVENT_TYPES = {"環境異常", "人員異常", "人員墜落"}
+VALID_EVENT_TYPES = {"環境異常", "人員異常", "人員墜落", "系統測試"}
 
 
 class EventHandler:
@@ -78,7 +78,8 @@ class EventHandler:
 
         serialized = serialize_event(event)
         SocketService.broadcast_event_created(serialized)
-        LineNotifier(current_app.config).notify_event(serialized)
+        if event_type != "系統測試":
+            LineNotifier(current_app.config).notify_event(serialized)
         return serialized
 
     @staticmethod

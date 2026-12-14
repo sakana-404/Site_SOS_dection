@@ -74,6 +74,26 @@ Content-Type: application/json
 
 成功回應：HTTP 201。
 
+## 4. 系統測試
+
+Edge 的 USB 週期測試使用此 API，不會當成人員異常，也不會觸發 LINE 緊急通知。
+
+```http
+POST /api/edge/test
+X-Camera-ID: CAM-TEST-001
+X-Verification-Key: TESTKEY000000001
+Content-Type: application/json
+```
+
+```json
+{
+  "details": "[2026-12-14 16:00:00] ESP32 USB 每分鐘連線測試訊息"
+}
+```
+
+成功回應：HTTP 201，`event_type` 為 `系統測試`。既有資料庫需套用
+`backend/database/data.sql` 中的 `ALTER TABLE event_records` 升級語句。
+
 ## 網頁資料 API
 
 - `GET /api/events?limit=100&status=已通報`
