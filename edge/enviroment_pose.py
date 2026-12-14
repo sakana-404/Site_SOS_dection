@@ -16,6 +16,7 @@ from statistics import median
 from types import SimpleNamespace
 
 from sender import EdgeSender
+from audio_player import play_environment_alert
 
 # 基本設定
 # 攝影機編號：0 通常是內建或第一台攝影機。
@@ -614,6 +615,7 @@ def main(sender=None):
 
             # 只有同一 ID 的兩階段順序完成，才回傳 ID 並印出一次通報。
             for identity in people.update(observations, now):
+                play_environment_alert()
                 response = sender.send_environment(alert_message(identity))
                 print(json.dumps(response, ensure_ascii=False), flush=True)
 

@@ -7,6 +7,7 @@ import cv2
 from ultralytics import YOLO
 
 import enviroment_pose as environment
+from audio_player import play_environment_alert
 from human_pose import build_parser, is_distress_gesture, parse_source
 from sender import EdgeSender
 
@@ -169,6 +170,7 @@ def main(argv=None, sender=None):
                     observations[identity] = (label, reliable)
 
             for identity in people.update(observations, now):
+                play_environment_alert()
                 response = sender.send_environment(
                     environment.alert_message(identity)
                 )

@@ -29,6 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
             "detect-human",
             "detect-environment",
             "detect-both",
+            "detect-fall",
+            "test-pir",
         ],
         help="Operation to execute",
     )
@@ -66,6 +68,16 @@ def main() -> int:
             from dual_detector import main as run_combined_detector
 
             run_combined_detector(argv=detector_args, sender=sender)
+            return 0
+        if args.event == "detect-fall":
+            from fall_serial import main as run_fall_listener
+
+            run_fall_listener(argv=detector_args, sender=sender)
+            return 0
+        if args.event == "test-pir":
+            from pir_serial_test import main as run_pir_listener
+
+            run_pir_listener(argv=detector_args, sender=sender)
             return 0
         if args.event == "health":
             result = sender.check_health()

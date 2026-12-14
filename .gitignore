@@ -4,4 +4,6 @@ __pycache__/
 venv/
 .env
 edge/.env
+edge/pir_serial_test.py
+esp32/pir_usb_test.ino
 instance/

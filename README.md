@@ -82,13 +82,30 @@ VERIFICATION_KEY=TESTKEY000000001
 
    回傳 `success: True` 代表 Edge 電腦能連到後端。也可在 Edge 電腦使用 `Test-NetConnection 10.180.144.160 -Port 5000` 測 TCP 連線。
 
-5. 傳送一筆測試警報：
+5. 在 Edge 的 `edge` 目錄，分別執行以下三個 CMD/PowerShell 指令，測試三種異常事件是否能送到主機：
 
    ```powershell
-   python main.py human --details "區網測試：SOS手勢"
+   python main.py human --details "CMD測試：人員異常 SOS 手勢"
+   python main.py environment --details "CMD測試：環境異常"
+   python main.py fall --details "CMD測試：人員墜落"
    ```
 
-6. 成功時終端機應回傳 `success: True` 和事件資料；主機網頁的即時情況應在數秒內出現「人員異常」，地圖顯示事件標記。按頂端「通報日誌」可查看歷史資料。
+   這些指令會直接建立測試通報，不會啟動攝影機辨識或等待 ESP32 感測；每次成功時終端機應回傳 `success: true` 與事件資料。主機網頁左側會顯示未完成事件、地圖依事件狀態更新，已處理事件可在頂端「通報日誌」查看。環境異常的手動送測指令只測試 API 傳輸，不會播放 MP3；音效只在環境手勢辨識實際觸發時播放。
+
+6. 若需測試實際人員與環境手勢辨識，使用共用攝影機的模式：
+
+   ```powershell
+   python main.py detect-both --source 0
+   ```
+
+   若需測試實際 ESP32 墜落感測，先以 USB 將 ESP32 連接 Edge，並使用裝置管理員確認 COM 埠：
+
+   ```powershell
+   python main.py detect-fall --port COM3
+   ```
+
+   將 `COM3` 換成實際埠號。實際辨識與 ESP32 測試會等待感測條件成立才送出警報；按 `Q` 或 `Esc` 結束手勢辨識，按 `Ctrl+C` 結束 ESP32 監聽。
+
 7. 在 MySQL 確認資料已寫入：
 
    ```sql
@@ -115,6 +132,53 @@ python main.py detect-environment
 ```
 
 `detect-both` 只開啟一次攝影機，將每個影格交由同一個 YOLO 姿勢模型推論，再分別套用人員異常與環境異常原有的判斷條件；原有門檻與狀態機不變。若同一台攝影機同時觸發兩種事件，兩種事件會分別傳送。按 `Q` 或 `Esc` 結束。主機收到告警後，Edge 終端機會印出主機回傳的 JSON 結果。
+
+環境異常警報確認後，Edge 筆電會播放 `edge/co-detector-hallway-pulse.mp3`，同時傳送事件至主機。音檔需與 Edge 程式檔案放在同一個 `edge` 資料夾；播放由 `pygame` 提供，安裝 Edge 套件時會一併安裝。若音效裝置不可用，終端機會顯示播放錯誤，但仍會繼續送出主機警報。
+
+### ESP32 墜落警報轉送
+
+將 ESP32 以 USB 連接 Edge 電腦，在 Windows「裝置管理員 > 連接埠 (COM 和 LPT)」查出對應的序列埠（例如 `COM3`）。ESP32 程式使用 `Serial.begin(115200)`，因此預設鮑率為 `115200`。安裝 `requirements.txt` 後啟動：
+
+```powershell
+python main.py detect-fall --port COM3
+```
+
+程式只在 ESP32 輸出以「疑似墜落」開頭的確認結果時，才呼叫墜落事件 API；失重預警、一般撞擊或未達墜落條件的訊息不會被當成警報。傳送內容在 `details` 前加上 `[YYYY-MM-DD HH:MM:SS]` 本機時間戳，並附上 ESP32 的原始確認訊息。按 `Ctrl+C` 停止監聽。
+
+墜落事件使用與其他 Edge 警報相同的 JSON 傳輸格式：
+
+```http
+POST /api/edge/fall
+X-Camera-ID: CAM-TEST-001
+X-Verification-Key: <16字元驗證金鑰>
+Content-Type: application/json
+```
+
+```json
+{
+  "details": "[2026-12-13 16:24:14] 疑似墜落｜撞擊峰值：3.10 g｜氣壓差：+12.00 Pa｜估計下降：+0.80 m｜靜止比例：90%"
+}
+```
+
+ESP32 的 USB 序列連線需由此監聽程式獨占；不要同時開啟 Arduino Serial Monitor，否則它可能占用 COM 埠。
+
+### HC-SR501 USB 到主機連線測試
+
+使用此測試確認「PIR 感測器 → ESP32 USB 序列埠 → Edge 筆電 → 主機 API」整條資料路徑。原本提供的 PIR 範例只控制蜂鳴器，沒有序列埠輸出；請先在 Arduino IDE 開啟 `esp32/pir_usb_test.ino`，選擇 ESP32 開發板與正確連接埠，燒錄到 ESP32。此測試 sketch 保留 GPIO16 蜂鳴器及 GPIO17 HC-SR501 輸入，並在 PIR 訊號由 LOW 變 HIGH 時只輸出一行 `PIR_USB_TEST_MOTION`。
+
+1. 確認主機 Flask、MySQL 正在執行；Edge 的 `.env` 主機 IP、`DEVICE_ID` 與 `VERIFICATION_KEY` 已設定正確。
+2. ESP32 USB 連接 Edge 筆電。關閉 Arduino Serial Monitor，避免 COM 埠被占用；HC-SR501 上電後先等模組穩定。
+3. 在 Edge 的 `edge` 目錄執行：
+
+   ```powershell
+   python -m pip install -r requirements.txt
+   python main.py health
+   python main.py test-pir --port COM5
+   ```
+
+4. 在 HC-SR501 前移動觸發感測。蜂鳴器響起時，Edge CMD 應收到主機回傳的 JSON，主機網頁左側應出現一筆「人員異常」測試通報，歷史日誌及資料庫亦會新增紀錄。按 `Ctrl+C` 停止監聽。
+
+此測試會將每個 PIR 上升沿記錄成「人員異常」事件，以驗證通訊流程；它不是跌倒判斷。若 LINE Bot 已設定，測試事件也會觸發 LINE 通知，請先確認可以接受測試通知。請將 `COM5` 換成裝置管理員顯示的實際 COM 埠。
 
 ### 傳輸格式
 
@@ -170,3 +234,5 @@ Content-Type: application/json
 事件座標取自 MySQL `cameras` 表中該攝影機的座標；通報時間由主機建立。辨識事件傳送由 `sender.py` 封裝 JSON 並送至後端，API 欄位及路徑詳見 `docs/api_spec.md`。
 
 環境異常與人員異常均會在 `details` 中附上 `[YYYY-MM-DD HH:MM:SS]` 本機時間戳。地圖若同一攝影機有多筆事件，只顯示優先級最高的一筆：已通報（紅色）> 處理中（黃色）> 處理完畢；處理完畢事件不建立地圖事件標記，但攝影機本身的藍色位置標記仍保留。
+
+音效來源 : https://www.casper.tw/sound-effects/zh-tw/alerts/#co-detector-four-beeps
