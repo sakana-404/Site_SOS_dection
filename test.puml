@@ -14,14 +14,20 @@ node "Edge 裝置（多台筆電）" as Edge {
   component "OpenCV\n影像擷取" as OpenCV
   component "YOLOv8n-pose\n人體姿勢推論" as YOLO
   component "ByteTrack\n人物追蹤" as Tracker
-  component "手勢判斷\n人員求助／環境異常" as Gesture
-  component "EdgeSender\nJSON 傳送" as Sender
+  component "人員求助／環境異常\n手勢判斷" as Gesture
+  component "EdgeSender\nJSON／HTTP(S) 傳送" as Sender
+  component "環境異常音效\npygame 播放 MP3" as Audio
+  component "ESP32 墜落感測器\nMPU6050 + BMP280" as ESP32
+  component "墜落序列埠監聽\n115200 baud" as FallListener
 
   Camera --> OpenCV
   OpenCV --> YOLO
   YOLO --> Tracker
   Tracker --> Gesture
   Gesture --> Sender
+  Gesture --> Audio : 環境異常觸發\n播放本機警示音
+  ESP32 --> FallListener : USB Serial
+  FallListener --> Sender : 收到「疑似墜落」
 }
 
 node "後端主機" as Backend {
@@ -30,12 +36,10 @@ node "後端主機" as Backend {
   component "Database\nPyMySQL 資料存取" as DBAccess
   component "Flask REST API\nWeb API" as WebAPI
   component "Flask-SocketIO\n即時事件推送" as SocketIO
-  component "LINE 通知服務\n（可選）" as LineNotifier
 
   EdgeAPI --> EventHandler
   EventHandler --> DBAccess
   EventHandler --> SocketIO : 新事件推送
-  EventHandler --> LineNotifier : 事件通知
   WebAPI --> DBAccess
   WebAPI --> SocketIO : 狀態更新推送
 }
@@ -57,14 +61,22 @@ Web --> WebAPI : HTTP GET／PATCH\n頁面、歷史事件、攝影機、狀態更
 SocketIO --> Web : WebSocket／Socket.IO\n即時事件與狀態更新
 Admin --> Web : 查看監控與更新事件狀態
 
-note right of EdgeAPI
-  事件 API：
-  /api/edge/human
-  /api/edge/environment
-  /api/edge/fall
+' note right of EdgeAPI
+'   Edge 事件 API：
+'   /api/edge/human
+'   /api/edge/environment
+'   /api/edge/fall
 
-  fall API 已提供；
-  Edge 尚未整合墜落偵測。
-end note
+'   Edge 擴充：
+'   - 環境異常觸發本機 MP3 警示音
+'   - ESP32 在失重後偵測到撞擊達門檻時，
+'     即時輸出「疑似墜落」並由 Edge 轉送
+'   - 後續氣壓與靜止比例僅供診斷，
+'     不作為是否送出警報的門檻
+' end note
+
+' note bottom of Backend
+'   LINE 通知不列入本系統架構。
+' end note
 
 @enduml

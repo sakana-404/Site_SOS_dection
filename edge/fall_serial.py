@@ -36,6 +36,7 @@ def build_parser():
     return parser
 
 
+# 這裡
 def is_confirmed_fall(line):
     """Return whether an ESP32 serial line marks a confirmed fall.
 
@@ -78,13 +79,18 @@ def run_listener(port, baud_rate=DEFAULT_BAUD_RATE, sender=None):
                 continue
 
             line = raw_line.decode("utf-8", errors="replace").strip()
+            print(f"ESP32: {line}", flush=True)
             if not is_confirmed_fall(line):
                 continue
 
+            print("Confirmed fall detected; sending to backend.", flush=True)
             timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
             details = f"[{timestamp}] {line}"
             response = sender.send_fall(details)
-            print(json.dumps(response, ensure_ascii=False), flush=True)
+            print(
+                f"Backend response: {json.dumps(response, ensure_ascii=False)}",
+                flush=True,
+            )
     except KeyboardInterrupt:
         print("Stopped ESP32 fall listener.", flush=True)
     except serial.SerialException as error:

@@ -190,9 +190,9 @@ void reportImpact() {
       pressureOk && dropM >= MIN_DROP_M && quietRatio >= 0.80f;
 
   Serial.printf(
-      "%s｜撞擊峰值：%.2f g｜氣壓差：%+.2f Pa｜"
-      "估計下降：%+.2f m｜靜止比例：%.0f%%\n",
-      fallCandidate ? "疑似墜落" : "偵測到撞擊，墜落條件未達標",
+      "撞擊後確認資料｜後續門檻：%s｜撞擊峰值：%.2f g｜"
+      "氣壓差：%+.2f Pa｜估計下降：%+.2f m｜靜止比例：%.0f%%\n",
+      fallCandidate ? "符合" : "未達標",
       impactPeakG, afterPa - pressureBefore, dropM, quietRatio * 100.0f);
 }
 
@@ -258,6 +258,7 @@ void sampleMotion(uint32_t now) {
         state = State::CheckingAfterImpact;
 
         Serial.printf("偵測到撞擊｜合加速度：%.2f g\n", accelG);
+        Serial.printf("疑似墜落｜失重後撞擊達門檻：%.2f g\n", accelG);
       } else if (now - lastLowGMs >= IMPACT_TIMEOUT_MS) {
         setAlarmPattern(AlarmPattern::Off, now);
         lowActive = false;
