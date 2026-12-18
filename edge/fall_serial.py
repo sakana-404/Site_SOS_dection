@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import sys
 import time
 
+import requests
 import serial
 
 from sender import EdgeSender
@@ -46,7 +48,8 @@ def is_confirmed_fall(line):
     Returns:
         True only for the confirmed-fall message, not ordinary impact logs.
     """
-    return line.strip().startswith("疑似墜落")
+    # return line.strip().startswith("疑似墜落")
+    return line.strip().startswith("墜落警報")
 
 
 def run_listener(port, baud_rate=DEFAULT_BAUD_RATE, sender=None):
@@ -86,7 +89,16 @@ def run_listener(port, baud_rate=DEFAULT_BAUD_RATE, sender=None):
             print("Confirmed fall detected; sending to backend.", flush=True)
             timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
             details = f"[{timestamp}] {line}"
-            response = sender.send_fall(details)
+            try:
+                response = sender.send_fall(details)
+            except (requests.RequestException, RuntimeError) as error:
+                print(
+                    f"Fall alert delivery failed: {error}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                continue
+
             print(
                 f"Backend response: {json.dumps(response, ensure_ascii=False)}",
                 flush=True,

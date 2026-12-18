@@ -72,7 +72,7 @@ Content-Type: application/json
 }
 ```
 
-成功回應：HTTP 201。
+成功回應：HTTP 201。若同一攝影機／感測器在 5 秒內重複送出墜落事件，第一筆回 HTTP 201 並正常記錄及推送；後續重複請求回 HTTP 200（`duplicate: true`），不新增紀錄或推送。
 
 ## 4. 系統測試
 

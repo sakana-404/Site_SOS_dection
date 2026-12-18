@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS cameras (
 
 CREATE TABLE IF NOT EXISTS event_records (
     event_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    reported_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '通報時間',
+    reported_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '通報時間',
     camera_id VARCHAR(64) NOT NULL COMMENT '感測器編號',
     latitude DECIMAL(10, 7) NOT NULL COMMENT '緯度',
     longitude DECIMAL(10, 7) NOT NULL COMMENT '經度',
@@ -38,6 +38,10 @@ ALTER TABLE event_records
     MODIFY COLUMN event_type
         ENUM('環境異常', '人員異常', '人員墜落', '系統測試')
         NOT NULL COMMENT '事件類型';
+
+ALTER TABLE event_records
+    MODIFY COLUMN reported_at DATETIME(6) NOT NULL
+        DEFAULT CURRENT_TIMESTAMP(6) COMMENT '通報時間';
 
 INSERT INTO cameras
     (camera_id, latitude, longitude, joined_at, verification_key)

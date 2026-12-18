@@ -1,6 +1,6 @@
 """MySQL database connection and data access helpers."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from secrets import token_urlsafe
 from typing import Any, Iterable
 
@@ -190,6 +190,99 @@ class Database:
         if event is None:
             raise RuntimeError("Event could not be read after insertion")
         return event
+
+    def create_event_if_not_recent(
+        self,
+        camera_id: str,
+        latitude: float,
+        longitude: float,
+        event_type: str,
+        details: str | None,
+        reported_at: datetime,
+        window_seconds: int,
+    ) -> dict[str, Any] | None:
+        """Insert an event unless the same device recently reported that type.
+
+        Args:
+            camera_id: Sensor/camera identifier.
+            latitude: Camera latitude.
+            longitude: Camera longitude.
+            event_type: Event type to check for duplicates.
+            details: Optional event detail text.
+            reported_at: Event timestamp used for the duplicate window.
+            window_seconds: Duration in which a matching event is a duplicate.
+
+        Returns:
+            The inserted event, or None when a recent duplicate exists.
+
+        Raises:
+            ValueError: When window_seconds is not positive.
+            RuntimeError: When the inserted event cannot be read.
+            pymysql.MySQLError: When a database operation fails.
+        """
+        if window_seconds <= 0:
+            raise ValueError("window_seconds must be positive")
+
+        cutoff = reported_at - timedelta(seconds=window_seconds)
+        connection = self.connect()
+        try:
+            connection.begin()
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT camera_id FROM cameras WHERE camera_id = %s FOR UPDATE",
+                    (camera_id,),
+                )
+                if cursor.fetchone() is None:
+                    raise ValueError("Unknown camera")
+
+                cursor.execute(
+                    """
+                    SELECT event_id
+                    FROM event_records
+                    WHERE camera_id = %s
+                      AND event_type = %s
+                      AND reported_at > %s
+                      AND reported_at <= %s
+                    ORDER BY reported_at DESC, event_id DESC
+                    LIMIT 1
+                    """,
+                    (camera_id, event_type, cutoff, reported_at),
+                )
+                if cursor.fetchone() is not None:
+                    connection.rollback()
+                    return None
+
+                cursor.execute(
+                    """
+                    INSERT INTO event_records
+                        (reported_at, camera_id, latitude, longitude, event_type,
+                         event_status, details)
+                    VALUES (%s, %s, %s, %s, %s, '已通報', %s)
+                    """,
+                    (
+                        reported_at,
+                        camera_id,
+                        latitude,
+                        longitude,
+                        event_type,
+                        details,
+                    ),
+                )
+                event_id = cursor.lastrowid
+                cursor.execute(
+                    "SELECT * FROM event_records WHERE event_id = %s", (event_id,)
+                )
+                event = cursor.fetchone()
+                if event is None:
+                    raise RuntimeError("Event could not be read after insertion")
+
+            connection.commit()
+            return event
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     def get_event(self, event_id: int) -> dict[str, Any] | None:
         """Fetch one event.

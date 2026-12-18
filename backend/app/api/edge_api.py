@@ -59,6 +59,14 @@ def _create_event(event_type: str):
     try:
         payload = _edge_payload()
         event = EventHandler().handle_edge_event(event_type, payload)
+        if event is None:
+            return jsonify(
+                {
+                    "success": True,
+                    "duplicate": True,
+                    "message": "Duplicate fall alert ignored.",
+                }
+            ), 200
         return jsonify({"success": True, "event": event}), 201
     except ValueError as error:
         return jsonify({"success": False, "error": str(error)}), 400

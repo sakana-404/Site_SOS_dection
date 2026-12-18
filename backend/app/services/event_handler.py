@@ -19,7 +19,7 @@ class EventHandler:
         self,
         event_type: str,
         payload: dict[str, Any],
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | None:
         """Process one edge-device event.
 
         Args:
@@ -27,7 +27,7 @@ class EventHandler:
             payload: Edge device JSON object.
 
         Returns:
-            Stored event dictionary.
+            Stored event dictionary, or None when a recent fall duplicate is ignored.
 
         Raises:
             ValueError: When required fields or authentication data are invalid.
@@ -67,14 +67,27 @@ class EventHandler:
         reported_at = self._reported_at(payload)
         details = self._details(payload)
 
-        event = database.create_event(
-            camera_id=camera_id,
-            latitude=latitude,
-            longitude=longitude,
-            event_type=event_type,
-            details=details,
-            reported_at=reported_at,
-        )
+        if event_type == "人員墜落":
+            event = database.create_event_if_not_recent(
+                camera_id=camera_id,
+                latitude=latitude,
+                longitude=longitude,
+                event_type=event_type,
+                details=details,
+                reported_at=reported_at,
+                window_seconds=5,
+            )
+            if event is None:
+                return None
+        else:
+            event = database.create_event(
+                camera_id=camera_id,
+                latitude=latitude,
+                longitude=longitude,
+                event_type=event_type,
+                details=details,
+                reported_at=reported_at,
+            )
 
         serialized = serialize_event(event)
         SocketService.broadcast_event_created(serialized)

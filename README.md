@@ -145,6 +145,8 @@ python main.py detect-fall --port COM3
 
 ESP32 在持續失重（低於 0.5 g 至少 40 ms）後偵測到 2.5 g 以上撞擊時，會立即輸出以「疑似墜落」開頭的訊息；Edge 收到後立即呼叫墜落事件 API，不再等待氣壓下降或靜止比例確認。這會提高跳躍或其他撞擊被當成疑似墜落通報的機率。ESP32 後續仍會輸出氣壓與靜止比例資料作診斷，但不會再次觸發通報。Edge 終端機會顯示收到的每一行序列訊息、送出提示、主機回傳的 JSON 或錯誤。傳送內容在 `details` 前加上 `[YYYY-MM-DD HH:MM:SS]` 本機時間戳，並附上 ESP32 的疑似墜落訊息。按 `Ctrl+C` 停止監聽。
 
+主機依攝影機／感測器編號和微秒精度的通報時間，忽略同一裝置 5 秒內重複送達的墜落事件：第一筆照常寫入資料庫並推送網頁，重複請求回 HTTP 200 並帶有 `duplicate: true`，不新增紀錄或再次推送。其他事件類型不受此去重規則影響。
+
 墜落事件使用與其他 Edge 警報相同的 JSON 傳輸格式：
 
 ```http
@@ -161,6 +163,7 @@ Content-Type: application/json
 ```
 
 ESP32 的 USB 序列連線需由此監聽程式獨占；不要同時開啟 Arduino Serial Monitor，否則它可能占用 COM 埠。
+若主機回傳 `HTTP 400: Camera authentication failed`，事件不會寫入資料庫或顯示於網頁。請確認 Edge 的 `edge/.env` 中 `DEVICE_ID` 與 `VERIFICATION_KEY`，分別符合主機 MySQL `cameras` 表內啟用中的攝影機編號與驗證金鑰。驗證失敗時 Edge 會顯示錯誤並繼續監聽，不會自動重送該次事件。
 
 ### ESP32 每分鐘 USB 系統測試（不使用感測器）
 
